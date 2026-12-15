@@ -224,7 +224,7 @@ async function toggleAutostart() {
     autostartEnabled.value = !autostartEnabled.value;
   } catch (error) { console.error("无法更新开机自启动设置", error); }
 }
-function closeApp() { void getCurrentWindow().close(); }
+function closeApp() { void invoke("hide_main_window"); }
 function closeTransientMenus(event: MouseEvent) {
   const target = event.target as HTMLElement;
   if (!target.closest(".settings-menu") && !target.closest(".settings-button")) settingsOpen.value = false;
@@ -264,7 +264,7 @@ watch([todos, archivedTodos, theme, fontSize], () => {
         <div class="brand"><span>DesktopTodo</span></div>
         <div class="toolbar">
           <button class="icon-button settings-button" title="设置" @click="settingsOpen = !settingsOpen"><svg class="svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m13.258 8.354l.904.805a.91.91 0 0 1 .196 1.169l-1.09 1.862a.94.94 0 0 1-.35.341a1 1 0 0 1-.478.125a1 1 0 0 1-.306-.046l-1.157-.382q-.304.195-.632.349l-.243 1.173a.93.93 0 0 1-.339.544a.97.97 0 0 1-.618.206H6.888a.97.97 0 0 1-.618-.206a.93.93 0 0 1-.338-.544l-.244-1.173a6 6 0 0 1-.627-.35L3.9 12.61a1 1 0 0 1-.306.046a1 1 0 0 1-.477-.125a.94.94 0 0 1-.35-.34l-1.129-1.863a.91.91 0 0 1 .196-1.187L2.737 8v-.354l-.904-.805a.91.91 0 0 1-.196-1.169L2.766 3.81a.94.94 0 0 1 .35-.341a1 1 0 0 1 .477-.125a1 1 0 0 1 .306.028l1.138.4q.305-.195.632-.349l.244-1.173a.93.93 0 0 1 .338-.544a.97.97 0 0 1 .618-.206h2.238a.97.97 0 0 1 .618.206c.175.137.295.33.338.544l.244 1.173q.325.155.627.35l1.162-.382a.98.98 0 0 1 .784.078c.145.082.265.2.35.34l1.128 1.863a.91.91 0 0 1-.182 1.187l-.918.782z" /><path d="M10.5 8a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Z" /></svg></button>
-          <button class="icon-button close-button" title="关闭 DesktopTodo" aria-label="关闭 DesktopTodo" @click="closeApp">×</button>
+          <button class="icon-button close-button" title="隐藏到系统托盘" aria-label="隐藏到系统托盘" @click="closeApp">×</button>
         </div>
         <div v-if="settingsOpen" class="settings-menu" @mousedown.stop><div class="setting-row"><span>主题</span><button @click="toggleTheme">{{ theme === "dark" ? "深色" : "浅色" }}</button></div><div class="setting-row"><span>字体大小</span><div><button :disabled="fontSize <= 13" @click="fontSize -= 1">−</button><span>{{ fontSize }}</span><button :disabled="fontSize >= 24" @click="fontSize += 1">+</button></div></div><div class="setting-row"><span>开机自启动</span><button :class="['switch', { on: autostartEnabled }]" :aria-pressed="autostartEnabled" @click="toggleAutostart"><span></span></button></div></div>
       </header>
@@ -332,4 +332,11 @@ watch([todos, archivedTodos, theme, fontSize], () => {
 .app:not(.dark) .panel { background: rgba(255, 255, 255, .90); } .app:not(.dark) .add-button, .app:not(.dark) .archive-button { border: 1px solid #111; background: transparent; color: #111; } .app:not(.dark) .add-button:not(:disabled):hover, .app:not(.dark) .archive-button:not(:disabled):hover { background: #111; color: #fff; } .app:not(.dark) .timer-dialog .timer-option button, .app:not(.dark) .popover-header button { border: 1px solid #111; background: transparent !important; color: #111 !important; } .app:not(.dark) .timer-dialog .timer-option button:hover, .app:not(.dark) .popover-header button:hover { background: #111 !important; color: #fff !important; } .app:not(.dark) .check { border-color: #111; background: rgba(255, 255, 255, .7); } .app:not(.dark) .check:checked { border-color: #111; background-color: #111; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5 9.2 18 20 6' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 
 .add-form { align-items: flex-start; } .add-button, .archive-button { flex: none; align-self: flex-start; height: 36px; }
+
+/* Align the idle reminder glyph with the completion checkbox. */
+.timer { padding: 0 4px; transform: translateY(-3px); }
+.completed-at { margin-top: 4px; line-height: 18px; }
+
+/* Keep focus visible in dark mode without the previous harsh white ring. */
+.dark .add-form textarea:focus { border-color: rgba(190, 190, 190, .48); outline-color: rgba(190, 190, 190, .28); }
 </style>
