@@ -2,7 +2,7 @@
 name = "desktop-todo"
 version = "0.1.0"
 description = "A quiet todo panel for the Windows desktop"
-authors = ["you"]
+authors = ["Tian-Godgiven"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
