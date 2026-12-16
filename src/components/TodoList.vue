@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from "vue";
 export interface TodoItem {
   id: string;
   text: string;
@@ -19,15 +20,50 @@ const emit = defineEmits<{
   toggle: [todo: TodoItem];
   openReminder: [todo: TodoItem];
   contextMenu: [event: MouseEvent, todo: TodoItem];
-  dragStart: [event: DragEvent, todo: TodoItem];
+  dragStart: [todo: TodoItem];
   dragEnd: [];
-  dragOver: [event: DragEvent];
   drop: [todoId: string];
 }>();
+
+const pointerDraggingId = ref<string | null>(null);
+const lastDropTargetId = ref<string | null>(null);
+
+function startPointerDrag(event: PointerEvent, todo: TodoItem) {
+  if (todo.completed) return;
+  event.preventDefault();
+  pointerDraggingId.value = todo.id;
+  lastDropTargetId.value = null;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  emit("dragStart", todo);
+}
+
+function movePointerDrag(event: PointerEvent) {
+  if (!pointerDraggingId.value) return;
+  const target = document
+    .elementFromPoint(event.clientX, event.clientY)
+    ?.closest<HTMLElement>("[data-todo-id]");
+  const targetId = target?.dataset.todoId;
+  if (
+    targetId &&
+    targetId !== pointerDraggingId.value &&
+    targetId !== lastDropTargetId.value
+  ) {
+    lastDropTargetId.value = targetId;
+    emit("drop", targetId);
+  }
+}
+
+function endPointerDrag(event: PointerEvent) {
+  if (!pointerDraggingId.value) return;
+  (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+  pointerDraggingId.value = null;
+  lastDropTargetId.value = null;
+  emit("dragEnd");
+}
 </script>
 
 <template>
-  <ul class="todo-list" aria-label="待办列表">
+  <ul :class="['todo-list', { 'is-pointer-dragging': pointerDraggingId }]" aria-label="待办列表">
     <li
       v-for="todo in todos"
       :key="todo.id"
@@ -38,16 +74,16 @@ const emit = defineEmits<{
           overdue: todo.dueAt && todo.dueAt <= now && !todo.completed,
         },
       ]"
-      :draggable="!todo.completed"
-      @dragstart="emit('dragStart', $event, todo)"
-      @dragend="emit('dragEnd')"
-      @dragover.prevent="!todo.completed && emit('dragOver', $event)"
-      @drop="!todo.completed && emit('drop', todo.id)"
+      :data-todo-id="todo.id"
       @contextmenu.prevent="emit('contextMenu', $event, todo)"
     >
       <span
         :class="['drag-handle', { placeholder: todo.completed }]"
         :title="todo.completed ? undefined : '拖动排序'"
+        @pointerdown="startPointerDrag($event, todo)"
+        @pointermove="movePointerDrag"
+        @pointerup="endPointerDrag"
+        @pointercancel="endPointerDrag"
         >⠿</span
       ><textarea
         v-model="todo.text"
@@ -61,7 +97,17 @@ const emit = defineEmits<{
         v-if="todo.completedAt"
         class="completed-at"
         :datetime="new Date(todo.completedAt).toISOString()"
-        ><span>{{ new Date(todo.completedAt).toLocaleDateString("zh-CN") }}</span><span>{{ new Date(todo.completedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }) }}</span></time><button
+        ><span>{{
+          new Date(todo.completedAt).toLocaleDateString("zh-CN")
+        }}</span
+        ><span>{{
+          new Date(todo.completedAt).toLocaleTimeString("zh-CN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          })
+        }}</span></time
+      ><button
         v-else
         class="timer"
         :title="todo.dueAt ? `倒计时：${timerLabel(todo)}` : '设置倒计时'"
@@ -102,10 +148,22 @@ const emit = defineEmits<{
   scrollbar-width: thin;
   scrollbar-color: #111 transparent;
 
-  &::-webkit-scrollbar { width: 8px; }
-  &::-webkit-scrollbar-track { background: transparent; }
-  &::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: #111; background-clip: padding-box; box-shadow: inset 0 0 0 1px #111; }
-  &::-webkit-scrollbar-thumb:hover { background: #333; }
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: #111;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px #111;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: #333;
+  }
 
   &::after {
     position: sticky;
@@ -115,9 +173,17 @@ const emit = defineEmits<{
     left: 0;
     height: 68px;
     margin-top: -28px;
-    background: linear-gradient(transparent, rgba(255, 255, 255, .9));
+    background: linear-gradient(transparent, rgba(255, 255, 255, 0.9));
     content: "";
     pointer-events: none;
+  }
+
+  &.is-pointer-dragging {
+    cursor: grabbing;
+    user-select: none;
+
+    .drag-handle { cursor: grabbing; }
+    .todo-text { pointer-events: none; }
   }
 }
 .todo {
@@ -149,6 +215,8 @@ const emit = defineEmits<{
   font-size: 17px;
   line-height: 1;
   cursor: grab;
+  touch-action: none;
+  user-select: none;
   &.placeholder {
     visibility: hidden;
     cursor: default;
@@ -217,9 +285,16 @@ const emit = defineEmits<{
 .dark {
   .todo-list {
     scrollbar-color: #fff transparent;
-    &::-webkit-scrollbar-thumb { background: #fff; box-shadow: inset 0 0 0 1px #fff; }
-    &::-webkit-scrollbar-thumb:hover { background: #ddd; }
-    &::after { background: linear-gradient(transparent, rgba(0, 0, 0, .9)); }
+    &::-webkit-scrollbar-thumb {
+      background: #fff;
+      box-shadow: inset 0 0 0 1px #fff;
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: #ddd;
+    }
+    &::after {
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.9));
+    }
   }
   .todo:hover {
     border-color: #303030;

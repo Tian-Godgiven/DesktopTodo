@@ -239,20 +239,14 @@ function startDrag(event: MouseEvent) {
   if ((event.target as HTMLElement).closest("button")) return;
   void getCurrentWindow().startDragging();
 }
-function dragStart(event: DragEvent, todo: Todo) {
+function dragStart(todo: Todo) {
   if (!todo.completed) draggingId.value = todo.id;
-  event.dataTransfer?.setData("text/plain", todo.id);
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-}
-function dragOver(event: DragEvent) {
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
 }
 function dragEnd() {
   draggingId.value = null;
 }
 function dropOn(targetId: string) {
   const sourceId = draggingId.value;
-  draggingId.value = null;
   if (!sourceId || sourceId === targetId) return;
   const sourceIndex = todos.value.findIndex((todo) => todo.id === sourceId);
   const targetIndex = todos.value.findIndex((todo) => todo.id === targetId);
@@ -385,7 +379,6 @@ watch(
         @context-menu="openContextMenu"
         @drag-start="dragStart"
         @drag-end="dragEnd"
-        @drag-over="dragOver"
         @drop="dropOn"
       />
     </div>
