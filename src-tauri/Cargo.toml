@@ -1,6 +1,6 @@
 [package]
 name = "desktop-todo"
-version = "0.1.1"
+version = "0.1.2"
 description = "A quiet todo panel for the Windows desktop"
 authors = ["Tian-Godgiven"]
 edition = "2024"
