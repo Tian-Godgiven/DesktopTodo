@@ -34,6 +34,7 @@ const timerError = ref("");
 const timePickerOpen = ref(false);
 const settingsOpen = ref(false);
 const autostartEnabled = ref(false);
+const canConfigureAutostart = !import.meta.env.DEV;
 const reminderKind = ref<"minutes" | "time">("minutes");
 const hourPicker = ref<HTMLElement | null>(null);
 const minutePicker = ref<HTMLElement | null>(null);
@@ -219,6 +220,7 @@ async function requestNotifications() {
 }
 function toggleTheme() { theme.value = theme.value === "light" ? "dark" : "light"; }
 async function toggleAutostart() {
+  if (!canConfigureAutostart) return;
   try {
     if (autostartEnabled.value) await disableAutostart(); else await enableAutostart();
     autostartEnabled.value = !autostartEnabled.value;
@@ -244,7 +246,9 @@ let ticker: number | undefined;
 let persistTimer: number | undefined;
 onMounted(async () => {
   try { await hydrate(); } catch (error) { console.error("无法读取 DesktopTodo 数据", error); hydrated.value = true; }
-  try { autostartEnabled.value = await isAutostartEnabled(); } catch (error) { console.error("无法读取开机自启动状态", error); }
+  if (canConfigureAutostart) {
+    try { autostartEnabled.value = await isAutostartEnabled(); } catch (error) { console.error("无法读取开机自启动状态", error); }
+  }
   requestNotifications();
   ticker = window.setInterval(() => { now.value = Date.now(); void notifyDueTasks(); }, 1000);
   window.addEventListener("mousedown", closeTransientMenus);
@@ -266,7 +270,7 @@ watch([todos, archivedTodos, theme, fontSize], () => {
           <button class="icon-button settings-button" title="设置" @click="settingsOpen = !settingsOpen"><svg class="svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m13.258 8.354l.904.805a.91.91 0 0 1 .196 1.169l-1.09 1.862a.94.94 0 0 1-.35.341a1 1 0 0 1-.478.125a1 1 0 0 1-.306-.046l-1.157-.382q-.304.195-.632.349l-.243 1.173a.93.93 0 0 1-.339.544a.97.97 0 0 1-.618.206H6.888a.97.97 0 0 1-.618-.206a.93.93 0 0 1-.338-.544l-.244-1.173a6 6 0 0 1-.627-.35L3.9 12.61a1 1 0 0 1-.306.046a1 1 0 0 1-.477-.125a.94.94 0 0 1-.35-.34l-1.129-1.863a.91.91 0 0 1 .196-1.187L2.737 8v-.354l-.904-.805a.91.91 0 0 1-.196-1.169L2.766 3.81a.94.94 0 0 1 .35-.341a1 1 0 0 1 .477-.125a1 1 0 0 1 .306.028l1.138.4q.305-.195.632-.349l.244-1.173a.93.93 0 0 1 .338-.544a.97.97 0 0 1 .618-.206h2.238a.97.97 0 0 1 .618.206c.175.137.295.33.338.544l.244 1.173q.325.155.627.35l1.162-.382a.98.98 0 0 1 .784.078c.145.082.265.2.35.34l1.128 1.863a.91.91 0 0 1-.182 1.187l-.918.782z" /><path d="M10.5 8a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Z" /></svg></button>
           <button class="icon-button close-button" title="隐藏到系统托盘" aria-label="隐藏到系统托盘" @click="closeApp">×</button>
         </div>
-        <div v-if="settingsOpen" class="settings-menu" @mousedown.stop><div class="setting-row"><span>主题</span><button @click="toggleTheme">{{ theme === "dark" ? "深色" : "浅色" }}</button></div><div class="setting-row"><span>字体大小</span><div><button :disabled="fontSize <= 13" @click="fontSize -= 1">−</button><span>{{ fontSize }}</span><button :disabled="fontSize >= 24" @click="fontSize += 1">+</button></div></div><div class="setting-row"><span>开机自启动</span><button :class="['switch', { on: autostartEnabled }]" :aria-pressed="autostartEnabled" @click="toggleAutostart"><span></span></button></div></div>
+        <div v-if="settingsOpen" class="settings-menu" @mousedown.stop><div class="setting-row"><span>主题</span><button @click="toggleTheme">{{ theme === "dark" ? "深色" : "浅色" }}</button></div><div class="setting-row"><span>字体大小</span><div><button :disabled="fontSize <= 13" @click="fontSize -= 1">−</button><span>{{ fontSize }}</span><button :disabled="fontSize >= 24" @click="fontSize += 1">+</button></div></div><div v-if="canConfigureAutostart" class="setting-row"><span>开机自启动</span><button :class="['switch', { on: autostartEnabled }]" :aria-pressed="autostartEnabled" @click="toggleAutostart"><span></span></button></div></div>
       </header>
       <form class="add-form" @submit.prevent="addTodo"><textarea v-model="draft" aria-label="新待办" placeholder="添加一项待办…" maxlength="300" rows="1" @input="autoResize"></textarea><button type="submit" class="add-button" :disabled="!draft.trim()">添加</button><button type="button" class="archive-button" :disabled="!completedCount" @click="archiveCompleted">归档</button></form>
       <ul class="todo-list" aria-label="待办列表">

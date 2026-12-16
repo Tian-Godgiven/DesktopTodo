@@ -1,14 +1,19 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+use std::{fs, io::Write, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Window, WindowEvent,
 };
 use windows::Win32::{
+    Storage::FileSystem::{ReplaceFileW, REPLACE_FILE_FLAGS},
     System::Diagnostics::Debug::MessageBeep,
     UI::WindowsAndMessaging::MB_ICONASTERISK,
 };
+use windows::core::{HSTRING, PCWSTR};
+
+#[cfg(debug_assertions)]
+use tauri_plugin_autostart::ManagerExt;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +90,58 @@ fn backup_current_state(path: &PathBuf) -> Result<(), String> {
     Ok(())
 }
 
+fn write_state_atomically(path: &PathBuf, content: &str) -> Result<(), String> {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("无法生成临时文件名：{error}"))?
+        .as_millis();
+    let temporary_path = path.with_extension(format!("json.{timestamp}.tmp"));
+
+    let mut temporary_file = fs::File::create(&temporary_path)
+        .map_err(|error| format!("无法创建临时数据文件：{error}"))?;
+    temporary_file
+        .write_all(content.as_bytes())
+        .and_then(|_| temporary_file.sync_all())
+        .map_err(|error| format!("无法写入临时数据文件：{error}"))?;
+    drop(temporary_file);
+
+    let result = if path.exists() {
+        let target = HSTRING::from(path.to_string_lossy().as_ref());
+        let replacement = HSTRING::from(temporary_path.to_string_lossy().as_ref());
+        unsafe { ReplaceFileW(&target, &replacement, PCWSTR::null(), REPLACE_FILE_FLAGS(0), None, None) }
+            .map_err(|error| format!("无法替换数据文件：{error}"))
+    } else {
+        fs::rename(&temporary_path, path).map_err(|error| format!("无法写入数据文件：{error}"))
+    };
+
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary_path);
+    }
+    result
+}
+
+fn load_latest_valid_backup(path: &PathBuf) -> Option<AppState> {
+    let backup_dir = path.parent()?.join("backups");
+    let mut backups = fs::read_dir(backup_dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|file_type| file_type.is_file()))
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("state-"))
+        .collect::<Vec<_>>();
+    backups.sort_by_key(|entry| std::cmp::Reverse(entry.file_name()));
+
+    for backup in backups {
+        let Ok(content) = fs::read_to_string(backup.path()) else {
+            continue;
+        };
+        if let Ok(state) = serde_json::from_str::<AppState>(&content) {
+            let _ = write_state_atomically(path, &content);
+            return Some(state);
+        }
+    }
+    None
+}
+
 fn restore_window_bounds(app: &AppHandle) {
     let Ok(path) = window_bounds_path(app) else {
         return;
@@ -145,9 +202,10 @@ fn load_app_state(app: AppHandle) -> Result<Option<AppState>, String> {
     }
 
     let content = fs::read_to_string(&path).map_err(|error| format!("无法读取数据文件：{error}"))?;
-    serde_json::from_str(&content)
-        .map(Some)
-        .map_err(|error| format!("数据文件格式无效：{error}"))
+    match serde_json::from_str(&content) {
+        Ok(state) => Ok(Some(state)),
+        Err(_) => Ok(load_latest_valid_backup(&path)),
+    }
 }
 
 #[tauri::command]
@@ -158,7 +216,7 @@ fn save_app_state(app: AppHandle, state: AppState) -> Result<(), String> {
     let content = serde_json::to_string_pretty(&state).map_err(|error| format!("无法序列化数据：{error}"))?;
     // A backup is valuable but must never prevent the latest state from being saved.
     let _ = backup_current_state(&path);
-    fs::write(path, content).map_err(|error| format!("无法保存数据：{error}"))
+    write_state_atomically(&path, &content)
 }
 
 #[tauri::command]
@@ -181,6 +239,10 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            #[cfg(debug_assertions)]
+            // The development executable loads Vite from localhost, so it must never remain
+            // registered as a Windows startup application.
+            let _ = app.autolaunch().disable();
             restore_window_bounds(app.handle());
             let show_item = MenuItem::with_id(app, "show", "显示 DesktopTodo", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "退出 DesktopTodo", true, None::<&str>)?;
