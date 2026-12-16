@@ -19,7 +19,9 @@ const emit = defineEmits<{
   toggle: [todo: TodoItem];
   openReminder: [todo: TodoItem];
   contextMenu: [event: MouseEvent, todo: TodoItem];
-  dragStart: [todo: TodoItem];
+  dragStart: [event: DragEvent, todo: TodoItem];
+  dragEnd: [];
+  dragOver: [event: DragEvent];
   drop: [todoId: string];
 }>();
 </script>
@@ -37,8 +39,9 @@ const emit = defineEmits<{
         },
       ]"
       :draggable="!todo.completed"
-      @dragstart="emit('dragStart', todo)"
-      @dragover.prevent="!todo.completed"
+      @dragstart="emit('dragStart', $event, todo)"
+      @dragend="emit('dragEnd')"
+      @dragover.prevent="!todo.completed && emit('dragOver', $event)"
       @drop="!todo.completed && emit('drop', todo.id)"
       @contextmenu.prevent="emit('contextMenu', $event, todo)"
     >
@@ -58,9 +61,7 @@ const emit = defineEmits<{
         v-if="todo.completedAt"
         class="completed-at"
         :datetime="new Date(todo.completedAt).toISOString()"
-        >{{
-          new Date(todo.completedAt).toLocaleString("zh-CN", { hour12: false })
-        }}</time><button
+        ><span>{{ new Date(todo.completedAt).toLocaleDateString("zh-CN") }}</span><span>{{ new Date(todo.completedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }) }}</span></time><button
         v-else
         class="timer"
         :title="todo.dueAt ? `倒计时：${timerLabel(todo)}` : '设置倒计时'"
@@ -90,13 +91,34 @@ const emit = defineEmits<{
 
 <style lang="scss">
 .todo-list {
+  position: relative;
   display: grid;
   gap: 3px;
-  max-height: calc(100vh - 174px);
+  max-height: calc(100vh - 132px);
   overflow: auto;
   margin: 0;
   padding: 0 10px;
   list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: #111 transparent;
+
+  &::-webkit-scrollbar { width: 8px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: #111; background-clip: padding-box; box-shadow: inset 0 0 0 1px #111; }
+  &::-webkit-scrollbar-thumb:hover { background: #333; }
+
+  &::after {
+    position: sticky;
+    z-index: 2;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 68px;
+    margin-top: -28px;
+    background: linear-gradient(transparent, rgba(255, 255, 255, .9));
+    content: "";
+    pointer-events: none;
+  }
 }
 .todo {
   display: flex;
@@ -139,6 +161,7 @@ const emit = defineEmits<{
   min-height: 24px;
   resize: none;
   overflow: hidden;
+  word-break: break-all;
   border: 0;
   outline: 0;
   background: transparent;
@@ -147,11 +170,13 @@ const emit = defineEmits<{
   line-height: 1.45;
 }
 .completed-at {
+  display: grid;
   flex: none;
-  margin-top: 4px;
+  margin-top: 2px;
   color: #555;
   font-size: 11px;
-  line-height: 18px;
+  line-height: 1.3;
+  text-align: right;
   white-space: nowrap;
 }
 .timer {
@@ -190,6 +215,12 @@ const emit = defineEmits<{
   }
 }
 .dark {
+  .todo-list {
+    scrollbar-color: #fff transparent;
+    &::-webkit-scrollbar-thumb { background: #fff; box-shadow: inset 0 0 0 1px #fff; }
+    &::-webkit-scrollbar-thumb:hover { background: #ddd; }
+    &::after { background: linear-gradient(transparent, rgba(0, 0, 0, .9)); }
+  }
   .todo:hover {
     border-color: #303030;
     background: #252525;

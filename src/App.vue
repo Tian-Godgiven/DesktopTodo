@@ -239,8 +239,16 @@ function startDrag(event: MouseEvent) {
   if ((event.target as HTMLElement).closest("button")) return;
   void getCurrentWindow().startDragging();
 }
-function dragStart(todo: Todo) {
+function dragStart(event: DragEvent, todo: Todo) {
   if (!todo.completed) draggingId.value = todo.id;
+  event.dataTransfer?.setData("text/plain", todo.id);
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+}
+function dragOver(event: DragEvent) {
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+}
+function dragEnd() {
+  draggingId.value = null;
 }
 function dropOn(targetId: string) {
   const sourceId = draggingId.value;
@@ -376,6 +384,8 @@ watch(
         @open-reminder="openTimer"
         @context-menu="openContextMenu"
         @drag-start="dragStart"
+        @drag-end="dragEnd"
+        @drag-over="dragOver"
         @drop="dropOn"
       />
     </div>
